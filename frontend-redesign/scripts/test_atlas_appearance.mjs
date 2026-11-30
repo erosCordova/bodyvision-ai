@@ -1,0 +1,11 @@
+import assert from "node:assert/strict";
+import {femalePoint,surfacePart,eyeRadius} from "../src/three/atlasAppearance.ts";
+for(const [name,part] of [["Hairs of head.001","hair"],["Hairs_of_head001","hair"],["Sclera_r002","sclera"],["Iris.l.002","iris"],["Cornea_r002","cornea"],["Eyelashes.l.001","lashes"],["Hairs_of_eyebrowr001","lashes"],["Frontal region.r.001","body"]])assert.equal(surfacePart(name),part);
+assert.ok(femalePoint(.19,1.39,.03,true)[0]<.19);
+assert.ok(femalePoint(.15,1.1,.08,true)[0]<.15);
+assert.ok(femalePoint(.16,.88,.05,true)[0]>.16);
+assert.ok(femalePoint(.086,1.3,.12,true)[2]>femalePoint(.086,1.3,.12,false)[2]);
+assert.ok(Math.abs(femalePoint(.03,1.6,.07,true)[0]-.03)<.001);
+assert.equal(eyeRadius(0,0,0,0,1,1),0);
+assert.equal(eyeRadius(1,0,0,0,1,1),1);
+console.log("Atlas appearance checks passed.");
