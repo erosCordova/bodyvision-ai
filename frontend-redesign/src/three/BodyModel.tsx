@@ -27,11 +27,14 @@ const draco=import.meta.env.BASE_URL+"draco/";
 
 // Flatten the original exported meshes in world coordinates, using one shared
 // anatomical reference for every layer. Merge only for preview performance.
-function geometryFor(root:THREE.Object3D, transform:THREE.Matrix4, layer:Layer){
+// GLTFLoader sanitizes node names (spaces become underscores, dots are removed).
+const isScalpHair=(name:string)=>/^hairsofhead\d*$/i.test(name.replace(/[\s_.-]/g,""));
+function geometryFor(root:THREE.Object3D, transform:THREE.Matrix4, layer:Layer, hairOnly=false){
   const pieces:THREE.BufferGeometry[]=[];
   root.updateMatrixWorld(true);
   root.traverse(object=>{
     if(!(object instanceof THREE.Mesh)||!object.geometry?.getAttribute("position"))return;
+    if(layer==="skin"&&isScalpHair(object.name)!==hairOnly)return;
     let g=object.geometry.clone();
     if(g.index){const unindexed=g.toNonIndexed();g.dispose();g=unindexed;}
     for(const key of Object.keys(g.attributes))if(key!=="position"&&key!=="normal")g.deleteAttribute(key);
@@ -66,17 +69,17 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
     const center=box.getCenter(new THREE.Vector3());
     const s=1.75/height;
     const transform=new THREE.Matrix4().makeScale(s,s,s).multiply(new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z));
-    return keys.map(layer=>({layer,geometry:geometryFor(roots.get(layer)!,transform,layer)}));
+    return {layers:keys.map(layer=>({layer,geometry:geometryFor(roots.get(layer)!,transform,layer)})),hair:geometryFor(skin,transform,"skin",true)};
   },[gltfs,keys]);
   const materials=useMemo(()=>{
     const standard=Object.fromEntries(LAYERS.map(layer=>[layer,new THREE.MeshStandardMaterial({color:layer==="skin"?(TONES[tone]||tone):COLORS[layer],roughness:layer==="skin"?.78:layer==="skeleton"?.8:.5,metalness:.02,emissive:new THREE.Color(COLORS[layer]).multiplyScalar(.06),emissiveIntensity:.35})])) as Record<Layer,THREE.MeshStandardMaterial>;
     standard.skin.dispose();
     standard.skin = M.ageSkinMaterial(TONES[tone] || tone, ageYears);
-    return {standard,thermal:M.thermalMaterial(),holo:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide}),xray:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide}),bottom:M.garmentMaterial(sex==="male"?"shorts":"bikini",1,"#12161d"),bra:M.garmentMaterial("bra",1,"#12161d")};
+    return {standard,hair:new THREE.MeshStandardMaterial({color:"#101010",roughness:.65,metalness:0}),thermal:M.thermalMaterial(),holo:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide}),xray:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide}),bottom:M.garmentMaterial(sex==="male"?"shorts":"bikini",1,"#12161d"),bra:M.garmentMaterial("bra",1,"#12161d")};
   },[tone,sex,ageYears]);
   useEffect(()=>{ready?.();},[ready,parts]);
-  useEffect(()=>()=>parts.forEach(p=>p.geometry.dispose()),[parts]);
-  useEffect(()=>()=>{Object.values(materials.standard).forEach(m=>m.dispose());materials.thermal.dispose();materials.holo.dispose();materials.xray.dispose();materials.bottom.dispose();materials.bra.dispose();},[materials]);
+  useEffect(()=>()=>{parts.layers.forEach(p=>p.geometry.dispose());parts.hair.dispose();},[parts]);
+  useEffect(()=>()=>{Object.values(materials.standard).forEach(m=>m.dispose());materials.hair.dispose();materials.thermal.dispose();materials.holo.dispose();materials.xray.dispose();materials.bottom.dispose();materials.bra.dispose();},[materials]);
   useFrame((state,dt)=>{
     materials.thermal.uniforms.uTime.value=state.clock.elapsedTime;
     if(group.current){
@@ -92,11 +95,12 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
   });
   return <group position={position} rotation={[0,rotationY,0]}>
     <group ref={group}>
-      {parts.filter(p=>wanted.includes(p.layer)).map(({layer,geometry})=>{
+      {parts.layers.filter(p=>wanted.includes(p.layer)).map(({layer,geometry})=>{
         const wire=layer==="skin"&&(mode==="holo"||mode==="xray"||mode==="all");
         const material=layer==="skin"?(mode==="holo"?materials.holo:wire?materials.xray:mode==="thermal"?materials.thermal:materials.standard.skin):materials.standard[layer];
         return <group key={layer}>
           <mesh geometry={geometry} material={material} castShadow={!wire} receiveShadow={!wire} renderOrder={wire?8:0}/>
+          {layer==="skin"&&<mesh geometry={parts.hair} material={wire?material:materials.hair} castShadow={!wire} receiveShadow={!wire} renderOrder={wire?8:0}/>}
           {layer==="skin"&&mode==="skin"&&garments&&<><mesh geometry={geometry} material={materials.bottom} castShadow receiveShadow/>{sex==="female"&&<mesh geometry={geometry} material={materials.bra} castShadow receiveShadow/>}</>}
         </group>;
       })}
