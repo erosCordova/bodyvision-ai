@@ -18,7 +18,7 @@ export function Expedientes() {
   const {pending,action}=useAction();
   const [file,setFile]=useState<File|null>(null),[confirmed,setConfirmed]=useState(false),[instrument,setInstrument]=useState("");
   const [q, setQ] = useState("");
-  const [phone,setPhone]=useState("+51");
+  const [email,setEmail]=useState("");
 
   const [sex, setSex] = useState<"all" | Sex>("all");
   const [estado, setEstado] = useState("Todos");
@@ -27,7 +27,7 @@ export function Expedientes() {
 
   const [editing, setEditing] = useState<Patient | null>(null);
   const priorProfile=records.find(r=>r.profile.id===editing?.id)?.profile;
-  const canMeasure=!!editing&&priorProfile?.consent_ready===true&&phone.replace(/[\s-]/g,"")===priorProfile.phone;
+  const canMeasure=!!editing&&priorProfile?.consent_ready===true&&email.trim().toLowerCase()===priorProfile.email;
   const [deleting, setDeleting] = useState<Patient | null>(null);
   const [status, setStatus] = useState<Patient["estado"]>("Nuevo");
   const [foto, setFoto] = useState<string | undefined>();
@@ -35,12 +35,12 @@ export function Expedientes() {
   const photoRequest = useRef(0);
   const reset = () => {
     photoRequest.current++;
-    setPhone("+51");setEditing(null); setStatus("Nuevo"); setFile(null);setConfirmed(false);setInstrument("");
+    setEmail("");setEditing(null); setStatus("Nuevo"); setFile(null);setConfirmed(false);setInstrument("");
     setFoto(undefined);
     setReading(false);
     setF({ nombre: "", edad: 30, sexo: "male", altura: NaN, peso: NaN, grasa: NaN, musculo: NaN, objetivo: "" });
   };
-  const edit = (p: Patient) => { reset(); setPhone(records.find(r=>r.profile.id===p.id)?.profile.phone||"+51");setEditing(p); setStatus(p.estado); setF({nombre:p.nombre,edad:p.edad,sexo:p.sexo,altura:p.altura,peso:p.peso,grasa:p.grasa,musculo:p.musculo,objetivo:p.objetivo}); setFoto(p.foto); setOpen(true); };
+  const edit = (p: Patient) => { reset(); setEmail(records.find(r=>r.profile.id===p.id)?.profile.email||"");setEditing(p); setStatus(p.estado); setF({nombre:p.nombre,edad:p.edad,sexo:p.sexo,altura:p.altura,peso:p.peso,grasa:p.grasa,musculo:p.musculo,objetivo:p.objetivo}); setFoto(p.foto); setOpen(true); };
   const close = () => { reset(); setOpen(false); };
   const pickPhoto = async (file?: File) => {
     const request = ++photoRequest.current;
@@ -78,8 +78,8 @@ export function Expedientes() {
   const create = async () => {
     if (!f.nombre.trim()) return toast("Indica el nombre del paciente");
     if (reading||pending) return;
-    const tel=phone.replace(/[\s-]/g,"");
-    if(!/^\+[1-9][0-9]{7,14}$/.test(tel))return toast("Indica un teléfono válido con código de país.");
+    const address=email.trim().toLowerCase();
+    if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(address)||address.length>254)return toast("Indica un correo electrónico válido.");
     if (!Number.isInteger(f.edad)||f.edad<18||f.edad>100)return toast("Registra una edad de 18 a 100 años");
     if(canMeasure&&file&&!window.confirm("¿Confirmas que la imagen es sintética y no contiene datos personales ni clínicos reales?"))return;
     const isNew=!editing;
@@ -92,14 +92,14 @@ export function Expedientes() {
     if(changes.some(([code])=>!catalog.find(m=>m.code===code)?.allowed_methods.includes("manual"))&&!instrument.trim())return toast("Indica el instrumento utilizado para medir grasa y masa muscular");
     let created:Profile|undefined;
     const ok=await action(async t=>{
-      if(editing){if(f.nombre.trim()!==editing.nombre||tel!==priorProfile?.phone)await request("/profiles/"+editing.id,t,json("PATCH",{display_name:f.nombre.trim(),phone:tel}));}
-      else created=await request<Profile>("/profiles",t,json("POST",{display_name:f.nombre.trim(),birth_year:new Date().getFullYear()-f.edad,sex:f.sexo,phone:tel}));
+      if(editing){if(f.nombre.trim()!==editing.nombre||address!==priorProfile?.email)await request("/profiles/"+editing.id,t,json("PATCH",{display_name:f.nombre.trim(),email:address}));}
+      else created=await request<Profile>("/profiles",t,json("POST",{display_name:f.nombre.trim(),birth_year:new Date().getFullYear()-f.edad,sex:f.sexo,email:address}));
       const id=editing?.id||created!.id;
       const at=new Date().toISOString();
       for(const [code,value] of changes){const metric=catalog.find(m=>m.code===code)!;const device=!metric.allowed_methods.includes("manual");await saveObservation(t,id,{metric_code:code,value:Math.round(value*100)/100,unit:metric.unit,method:device?"device":"manual",instrument:device?instrument.trim():null,measured_at:at});}
       if(canMeasure&&file)await uploadPhoto(t,id,file);
     },editing?"Expediente actualizado":"Expediente creado correctamente",async()=>{const id=editing?.id||created?.id;if(!id)return;await refreshPatient(id);if(canMeasure&&file)await refreshCaptures(id);});
-    if(created){select(created.id);close();if(ok){nav("/app/consentimientos");toast("Expediente creado. Solicita la autorización por SMS.");}}
+    if(created){select(created.id);close();if(ok){nav("/app/consentimientos");toast("Expediente creado. Solicita la autorización por correo electrónico.");}}
     else if(ok)close();
   };
 
@@ -173,7 +173,7 @@ export function Expedientes() {
             </div>
           </div>}
           <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Nombre completo</span><input className="field" maxLength={100} disabled={pending} value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></label>
-          <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Teléfono (obligatorio)</span><input type="tel" className="field" placeholder="+51 999 999 999" maxLength={22} value={phone} disabled={pending} onChange={e=>setPhone(e.target.value)}/></label>
+          <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Correo electrónico (obligatorio)</span><input type="email" className="field" placeholder="paciente@correo.com" maxLength={254} value={email} disabled={pending} onChange={e=>setEmail(e.target.value)}/></label>
           {!canMeasure&&<p className="sm:col-span-2 text-sm text-amber-300">Las mediciones y fotografías se habilitan tras la autorización del paciente.</p>}
           <label><span className="mb-1 block text-xs text-slate-400">Sexo</span>
             <select className="field" disabled={!!editing||pending} value={f.sexo} onChange={(e) => setF({ ...f, sexo: e.target.value as Sex })}><option value="male" className="bg-slate-900">Hombre</option><option value="female" className="bg-slate-900">Mujer</option></select></label>

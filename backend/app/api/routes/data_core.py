@@ -30,21 +30,21 @@ router = APIRouter(prefix="/api/v1", tags=["Synthetic data core"])
 Scope = Annotated[Workspace, Depends(workspace, scope="function")]
 
 
-def phone_status(row, scope, request):
+def email_status(row, scope, request):
     result = dict(row)
     if request.app.state.settings.app_env == "sandbox":
         result["consent_ready"] = scope.connection.execute(
-            text("SELECT sandbox_phone_ready(:org,:id)"),
+            text("SELECT sandbox_email_ready(:org,:id)"),
             {"org":scope.organization_id,"id":result["id"]},
         ).scalar_one()
     return result
 
 
-def require_phone_consent(scope, profile_id, request):
+def require_email_consent(scope, profile_id, request):
     if request.app.state.settings.app_env == "sandbox":
         records.profile(scope,profile_id,write=True)
         if not scope.connection.execute(
-            text("SELECT sandbox_phone_ready(:org,:id)"),
+            text("SELECT sandbox_email_ready(:org,:id)"),
             {"org":scope.organization_id,"id":profile_id},
         ).scalar_one():
             raise DomainError(403,"CONSENT_REQUIRED","El paciente debe autorizar el uso de sus datos.")
@@ -130,7 +130,7 @@ def list_profiles(
         text(f"SELECT count(*) FROM profiles WHERE {condition}"), params
     ).scalar_one()
     record_profile_event(scope, "profile.list", None)
-    return dict(items=[phone_status(x,scope,request) for x in rows], total=total, limit=limit, offset=offset)
+    return dict(items=[email_status(x,scope,request) for x in rows], total=total, limit=limit, offset=offset)
 
 
 @router.post("/profiles", response_model=ProfileRead, status_code=201)
@@ -138,11 +138,13 @@ def create_profile(data: ProfileInput, scope: Scope, request: Request):
     require_writer(scope)
     identifier = uuid4()
     params = data.model_dump()
+    if params.get("email"):
+        params["email"] = params["email"].lower()
     sandbox=request.app.state.settings.app_env=="sandbox"
-    if sandbox and not data.phone:
-        raise DomainError(422,"PHONE_REQUIRED","Registra el teléfono del paciente.")
-    if not sandbox and data.phone is not None:
-        raise DomainError(422,"PHONE_UNAVAILABLE","Teléfono no disponible en este entorno.")
+    if sandbox and not data.email:
+        raise DomainError(422,"EMAIL_REQUIRED","Registra el correo electrónico del paciente.")
+    if not sandbox and data.email is not None:
+        raise DomainError(422,"EMAIL_UNAVAILABLE","Teléfono no disponible en este entorno.")
     params.update(
         id=identifier,
         org=scope.organization_id,
@@ -150,7 +152,7 @@ def create_profile(data: ProfileInput, scope: Scope, request: Request):
         code="BV-" + identifier.hex[:10].upper(),
     )
     scope.connection.execute(
-        text("INSERT INTO profiles (id,organization_id,display_code,display_name,birth_year,sex,created_by"+(",phone" if sandbox else "")+") VALUES (:id,:org,:code,:display_name,:birth_year,:sex,:actor"+(",:phone" if sandbox else "")+")"),
+        text("INSERT INTO profiles (id,organization_id,display_code,display_name,birth_year,sex,created_by"+(",email" if sandbox else "")+") VALUES (:id,:org,:code,:display_name,:birth_year,:sex,:actor"+(",:email" if sandbox else "")+")"),
         params,
     )
     scope.connection.execute(
@@ -166,22 +168,24 @@ def create_profile(data: ProfileInput, scope: Scope, request: Request):
     )
     result = records.profile(scope, identifier)
     record_profile_event(scope, "profile.create", identifier)
-    return phone_status(result,scope,request)
+    return email_status(result,scope,request)
 
 
 @router.get("/profiles/{profile_id}", response_model=ProfileRead)
 def get_profile(profile_id: UUID, scope: Scope, request: Request):
     result = records.profile(scope, profile_id)
     record_profile_event(scope, "profile.read", profile_id)
-    return phone_status(result,scope,request)
+    return email_status(result,scope,request)
 
 
 @router.patch("/profiles/{profile_id}", response_model=ProfileRead)
 def update_profile(profile_id: UUID, data: ProfileUpdate, scope: Scope, request: Request):
     require_writer(scope)
     fields = data.model_dump(exclude_unset=True)
-    if "phone" in fields and (request.app.state.settings.app_env!="sandbox" or not fields["phone"]):
-        raise DomainError(422,"PHONE_REQUIRED","Indica un teléfono válido.")
+    if fields.get("email"):
+        fields["email"] = fields["email"].lower()
+    if "email" in fields and (request.app.state.settings.app_env!="sandbox" or not fields["email"]):
+        raise DomainError(422,"EMAIL_REQUIRED","Indica un correo electrónico válido.")
     if not fields or ("status" in fields and fields["status"] is None):
         raise DomainError(422, "VALIDATION_ERROR", "Indica un cambio válido.")
     # The status is authoritative and must be locked before inspecting any
@@ -217,7 +221,7 @@ def update_profile(profile_id: UUID, data: ProfileUpdate, scope: Scope, request:
     )
     result = records.profile(scope, profile_id)
     record_profile_event(scope, "profile.update", profile_id)
-    return phone_status(result,scope,request)
+    return email_status(result,scope,request)
 
 
 @router.post("/profiles/{profile_id}/archive", response_model=ProfileRead)
@@ -280,7 +284,7 @@ def create_measurement(
     idempotency_key: Annotated[UUID, Header(alias="Idempotency-Key")],
 ):
     require_writer(scope)
-    require_phone_consent(scope,profile_id,request)
+    require_email_consent(scope,profile_id,request)
     result = save(scope, profile_id, data, idempotency_key)
     record_profile_event(scope, "measurement.create", profile_id)
     return result
@@ -296,7 +300,7 @@ def correct_measurement(
 ):
     require_writer(scope)
     row = records.measurement(scope, measurement_id)
-    require_phone_consent(scope,row["profile_id"],request)
+    require_email_consent(scope,row["profile_id"],request)
     result = save(scope, row["profile_id"], data, idempotency_key, measurement_id)
     record_profile_event(scope, "measurement.correct", row["profile_id"])
     return result
