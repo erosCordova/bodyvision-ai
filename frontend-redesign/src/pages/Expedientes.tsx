@@ -18,12 +18,16 @@ export function Expedientes() {
   const {pending,action}=useAction();
   const [file,setFile]=useState<File|null>(null),[confirmed,setConfirmed]=useState(false),[instrument,setInstrument]=useState("");
   const [q, setQ] = useState("");
+  const [phone,setPhone]=useState("+51");
+
   const [sex, setSex] = useState<"all" | Sex>("all");
   const [estado, setEstado] = useState("Todos");
   const [open, setOpen] = useState(false);
   const [f, setF] = useState({ nombre: "", edad: 30, sexo: "male" as Sex, altura: NaN, peso: NaN, grasa: NaN, musculo: NaN, objetivo: "" });
 
   const [editing, setEditing] = useState<Patient | null>(null);
+  const priorProfile=records.find(r=>r.profile.id===editing?.id)?.profile;
+  const canMeasure=!!editing&&priorProfile?.consent_ready===true&&phone.replace(/[\s-]/g,"")===priorProfile.phone;
   const [deleting, setDeleting] = useState<Patient | null>(null);
   const [status, setStatus] = useState<Patient["estado"]>("Nuevo");
   const [foto, setFoto] = useState<string | undefined>();
@@ -31,12 +35,12 @@ export function Expedientes() {
   const photoRequest = useRef(0);
   const reset = () => {
     photoRequest.current++;
-    setEditing(null); setStatus("Nuevo"); setFile(null);setConfirmed(false);setInstrument("");
+    setPhone("+51");setEditing(null); setStatus("Nuevo"); setFile(null);setConfirmed(false);setInstrument("");
     setFoto(undefined);
     setReading(false);
     setF({ nombre: "", edad: 30, sexo: "male", altura: NaN, peso: NaN, grasa: NaN, musculo: NaN, objetivo: "" });
   };
-  const edit = (p: Patient) => { reset(); setEditing(p); setStatus(p.estado); setF({nombre:p.nombre,edad:p.edad,sexo:p.sexo,altura:p.altura,peso:p.peso,grasa:p.grasa,musculo:p.musculo,objetivo:p.objetivo}); setFoto(p.foto); setOpen(true); };
+  const edit = (p: Patient) => { reset(); setPhone(records.find(r=>r.profile.id===p.id)?.profile.phone||"+51");setEditing(p); setStatus(p.estado); setF({nombre:p.nombre,edad:p.edad,sexo:p.sexo,altura:p.altura,peso:p.peso,grasa:p.grasa,musculo:p.musculo,objetivo:p.objetivo}); setFoto(p.foto); setOpen(true); };
   const close = () => { reset(); setOpen(false); };
   const pickPhoto = async (file?: File) => {
     const request = ++photoRequest.current;
@@ -74,26 +78,28 @@ export function Expedientes() {
   const create = async () => {
     if (!f.nombre.trim()) return toast("Indica el nombre del paciente");
     if (reading||pending) return;
+    const tel=phone.replace(/[\s-]/g,"");
+    if(!/^\+[1-9][0-9]{7,14}$/.test(tel))return toast("Indica un teléfono válido con código de país.");
     if (!Number.isInteger(f.edad)||f.edad<18||f.edad>100)return toast("Registra una edad de 18 a 100 años");
-    if(file&&!window.confirm("¿Confirmas que la imagen es sintética y no contiene datos personales ni clínicos reales?"))return;
+    if(canMeasure&&file&&!window.confirm("¿Confirmas que la imagen es sintética y no contiene datos personales ni clínicos reales?"))return;
     const isNew=!editing;
     const weight=f.peso, muscle=Number.isFinite(f.musculo)&&Number.isFinite(weight)?Math.round(weight*f.musculo)/100:NaN;
-    if(Number.isFinite(f.musculo)&&(!Number.isFinite(weight)||f.musculo<=0||f.musculo>100))return toast("Registra peso y porcentaje muscular válido");
+    if(canMeasure&&Number.isFinite(f.musculo)&&(!Number.isFinite(weight)||f.musculo<=0||f.musculo>100))return toast("Registra peso y porcentaje muscular válido");
     const measurements:[string,number][]=[["height",f.altura],["weight",weight],["body_fat_pct",f.grasa],["muscle_mass_kg",muscle]];
     const prior=editing?records.find(r=>r.profile.id===editing.id):undefined;
-    const changes=measurements.filter(([code,value])=>Number.isFinite(value)&&(!prior||Math.abs((prior.observations.find(o=>o.metric_code===code)?.value??Infinity)-value)>.005));
+    const changes=canMeasure?measurements.filter(([code,value])=>Number.isFinite(value)&&(!prior||Math.abs((prior.observations.find(o=>o.metric_code===code)?.value??Infinity)-value)>.005)):[];
     for(const [code,value] of changes){if(!Number.isFinite(value))continue;const metric=catalog.find(m=>m.code===code);if(!metric||value<metric.min_value||value>metric.max_value)return toast("Revisa "+(metric?.label||code));}
     if(changes.some(([code])=>!catalog.find(m=>m.code===code)?.allowed_methods.includes("manual"))&&!instrument.trim())return toast("Indica el instrumento utilizado para medir grasa y masa muscular");
     let created:Profile|undefined;
     const ok=await action(async t=>{
-      if(editing){if(f.nombre.trim()!==editing.nombre)await request("/profiles/"+editing.id,t,json("PATCH",{display_name:f.nombre.trim()}));}
-      else created=await request<Profile>("/profiles",t,json("POST",{display_name:f.nombre.trim(),birth_year:new Date().getFullYear()-f.edad,sex:f.sexo}));
+      if(editing){if(f.nombre.trim()!==editing.nombre||tel!==priorProfile?.phone)await request("/profiles/"+editing.id,t,json("PATCH",{display_name:f.nombre.trim(),phone:tel}));}
+      else created=await request<Profile>("/profiles",t,json("POST",{display_name:f.nombre.trim(),birth_year:new Date().getFullYear()-f.edad,sex:f.sexo,phone:tel}));
       const id=editing?.id||created!.id;
       const at=new Date().toISOString();
       for(const [code,value] of changes){const metric=catalog.find(m=>m.code===code)!;const device=!metric.allowed_methods.includes("manual");await saveObservation(t,id,{metric_code:code,value:Math.round(value*100)/100,unit:metric.unit,method:device?"device":"manual",instrument:device?instrument.trim():null,measured_at:at});}
-      if(file)await uploadPhoto(t,id,file);
-    },editing?"Expediente actualizado":"Expediente creado correctamente",async()=>{const id=editing?.id||created?.id;if(!id)return;await refreshPatient(id);if(file)await refreshCaptures(id);});
-    if(created){select(created.id);close();if(!ok)toast("Expediente creado. Completa los registros pendientes en Mediciones o Captura.");}
+      if(canMeasure&&file)await uploadPhoto(t,id,file);
+    },editing?"Expediente actualizado":"Expediente creado correctamente",async()=>{const id=editing?.id||created?.id;if(!id)return;await refreshPatient(id);if(canMeasure&&file)await refreshCaptures(id);});
+    if(created){select(created.id);close();if(ok){nav("/app/consentimientos");toast("Expediente creado. Solicita la autorización por SMS.");}}
     else if(ok)close();
   };
 
@@ -153,7 +159,7 @@ export function Expedientes() {
       </Panel>
       <Modal open={open} onClose={()=>{if(!pending)close();}} title={editing?"Editar expediente":"Nuevo expediente"} wide>
         <div className="grid gap-4 sm:grid-cols-2">
-          <div className="sm:col-span-2 rounded-xl border border-white/10 p-3">
+          {canMeasure&&<div className="sm:col-span-2 rounded-xl border border-white/10 p-3">
             <div className="flex items-center gap-4">
               {foto ? <img src={foto} alt="Vista previa de la fotografía" className="h-24 w-24 shrink-0 rounded-xl object-cover" /> : <div className="grid h-24 w-24 shrink-0 place-items-center rounded-xl bg-white/5 text-cyan-300"><ImagePlus size={30}/></div>}
               <div className="min-w-0 flex-1">
@@ -165,15 +171,17 @@ export function Expedientes() {
                 <p className="mt-2 text-xs text-slate-400">Almacenamiento cifrado temporal en el servidor.</p>
               </div>
             </div>
-          </div>
+          </div>}
           <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Nombre completo</span><input className="field" maxLength={100} disabled={pending} value={f.nombre} onChange={(e) => setF({ ...f, nombre: e.target.value })} /></label>
+          <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Teléfono (obligatorio)</span><input type="tel" className="field" placeholder="+51 999 999 999" maxLength={22} value={phone} disabled={pending} onChange={e=>setPhone(e.target.value)}/></label>
+          {!canMeasure&&<p className="sm:col-span-2 text-sm text-amber-300">Las mediciones y fotografías se habilitan tras la autorización del paciente.</p>}
           <label><span className="mb-1 block text-xs text-slate-400">Sexo</span>
             <select className="field" disabled={!!editing||pending} value={f.sexo} onChange={(e) => setF({ ...f, sexo: e.target.value as Sex })}><option value="male" className="bg-slate-900">Hombre</option><option value="female" className="bg-slate-900">Mujer</option></select></label>
-          {(["edad", "altura", "peso", "grasa", "musculo"] as const).map((k) => (
+          {(["edad", "altura", "peso", "grasa", "musculo"] as const).filter(k=>k==="edad"||canMeasure).map((k) => (
             <label key={k}><span className="mb-1 block text-xs capitalize text-slate-400">{k === "musculo" ? "Masa muscular (%)" : k === "grasa" ? "Grasa corporal (%)" : k === "altura" ? "Altura (cm)" : k === "peso" ? "Peso (kg)" : "Edad"}</span>
               <input type="number" step={k==="edad"?1:".01"} className="field" disabled={(!!editing&&k==="edad")||pending} value={Number.isFinite(f[k])?f[k]:""} onChange={(e) => setF({ ...f, [k]: e.target.value===""?NaN:+e.target.value })} /></label>
           ))}
-          <label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Instrumento para nuevas mediciones de composición corporal</span><input className="field" value={instrument} maxLength={100} onChange={e=>setInstrument(e.target.value)}/></label>
+          {canMeasure&&<label className="sm:col-span-2"><span className="mb-1 block text-xs text-slate-400">Instrumento para nuevas mediciones de composición corporal</span><input className="field" value={instrument} maxLength={100} onChange={e=>setInstrument(e.target.value)}/></label>}
           {editing&&<p className="sm:col-span-2 text-xs text-slate-400">Las nuevas mediciones conservan el historial. Edad y sexo no editables.</p>}
         </div>
         <div className="mt-6 flex justify-end gap-2"><Btn disabled={pending} onClick={close}>Cancelar</Btn><Btn variant="primary" onClick={create} disabled={reading||pending}>{editing?"Guardar cambios":"Crear expediente"}</Btn></div>
@@ -190,8 +198,10 @@ export function ExpedienteDetalle() {
   const { id } = useParams();
   const nav = useNavigate();
   const { patients, select, mediciones } = useStore();
+  const {records}=useConnection();
   const p = patients.find((x) => x.id === id);
   if(!p)return <Panel title="Expediente no disponible"><Link className="text-cyan-300" to="/app/expedientes">Volver a expedientes</Link></Panel>;
+  if(records.find(r=>r.profile.id===p.id)?.profile.consent_ready!==true)return <Panel title={p.nombre}><p className="mb-3">Consentimiento pendiente. El expediente no está autorizado para el tratamiento corporal.</p><Link to="/app/consentimientos" onClick={()=>select(p.id)} className="text-cyan-300">Solicitar autorización</Link></Panel>;
   const valid=p.estado==="Activo"&&Number.isFinite(p.altura)&&Number.isFinite(p.peso);
   const { fat, mus } = bodyParams(p);
   const imc = imcOf(p.peso, p.altura);

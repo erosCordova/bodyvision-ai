@@ -3,6 +3,7 @@ import { useStore } from "./store";
 import { ConnectedProvider,useConnection } from "./ConnectedProvider";
 import { NeedPatient } from "./ConnectedPages";
 import Landing from "./pages/Landing";
+import PatientConsent from "./pages/PatientConsent";
 import Login from "./pages/Login";
 import AppLayout from "./pages/AppLayout";
 import Dashboard from "./pages/Dashboard";
@@ -47,6 +48,7 @@ export default function App() {
       <HashRouter>
         <Routes>
           <Route path="/" element={<Landing />} />
+          <Route path="/autorizar/:token" element={<PatientConsent/>} />
           <Route path="/login" element={<LoginRoute />} />
           <Route path="/app" element={<Protected><AppLayout /></Protected>}>
             <Route index element={<DataRoute><Dashboard /></DataRoute>} />

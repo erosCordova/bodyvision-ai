@@ -46,6 +46,7 @@ export function NeedPatient({children,complete=false,body=false}:{children:React
  if(error&&!selected)return <Panel title="No se pudieron cargar los expedientes">{error}<div className="mt-3"><Link className="text-cyan-300" to="/app/expedientes">Volver a expedientes</Link></div></Panel>;
  if(!selected||!patient)return <Panel title="Sin expediente seleccionado"><Link className="text-cyan-300" to="/app/expedientes">Crear o seleccionar expediente</Link></Panel>;
  if(selected.profile.status!=="active")return <Panel title="Expediente no activo">Los expedientes archivados o restringidos no se utilizan para simulación o captura.</Panel>;
+ if(selected.profile.consent_ready!==true)return <Panel title="Consentimiento pendiente"><p className="mb-3 text-sm text-slate-400">El paciente debe autorizar el uso de sus datos antes de continuar.</p><Link to="/app/consentimientos" className="text-cyan-300">Gestionar consentimiento</Link></Panel>;
  if((complete||body)&&(!["male","female"].includes(selected.profile.sex||"")||![patient.peso,patient.altura,...(complete?[patient.grasa,patient.musculo]:[])].every(Number.isFinite)))return <Panel title="Completa los datos corporales"><p className="mb-3 text-sm text-slate-400">{complete?"Registra peso, estatura, grasa corporal y masa muscular observada mediante instrumento.":"Registra peso y estatura antes de abrir el modelo personalizado."}</p><Link to="/app/mediciones" className="text-cyan-300">Registrar mediciones</Link></Panel>;
  return <>{children}</>;
 }

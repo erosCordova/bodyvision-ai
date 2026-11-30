@@ -39,7 +39,7 @@ export function ConnectedProvider({children}:{children:ReactNode}){
    const result:RecordData[]=[];
    for(let i=0;i<profiles.length;i+=4){result.push(...await Promise.all(profiles.slice(i,i+4).map(async p=>{
      if(!p.synthetic)throw Error("El entorno solo admite expedientes de prueba");
-     const [observations,photos]=await Promise.all([all<Observation>("/profiles/"+p.id+"/measurements",token),p.status==="active"?fetchCaptures(token,p.id).catch(e=>{if(e instanceof ApiFailure&&e.status===401)throw e;return {captures:[] as Capture[],photo:undefined};}):Promise.resolve({captures:[] as Capture[],photo:undefined})]);
+     const [observations,photos]=await Promise.all([all<Observation>("/profiles/"+p.id+"/measurements",token),p.status==="active"&&p.consent_ready===true?fetchCaptures(token,p.id).catch(e=>{if(e instanceof ApiFailure&&e.status===401)throw e;return {captures:[] as Capture[],photo:undefined};}):Promise.resolve({captures:[] as Capture[],photo:undefined})]);
      return {profile:p,observations,...photos};
    })));}
    if(active.current!==token||version!==refreshVersion.current)return;
@@ -58,7 +58,7 @@ export function ConnectedProvider({children}:{children:ReactNode}){
      const profile=await request<Profile>("/profiles/"+profileId,token);
      const observations=await all<Observation>("/profiles/"+profileId+"/measurements",token);
      if(active.current!==token)return;
-     setRecords(prev=>{const prior=prev.find(r=>r.profile.id===profileId);const next={profile,observations,captures:profile.status==="active"?prior?.captures||[]:[],photo:profile.status==="active"?prior?.photo:undefined};return prior?prev.map(r=>r.profile.id===profileId?next:r):[next,...prev];});
+     setRecords(prev=>{const prior=prev.find(r=>r.profile.id===profileId);const next={profile,observations,captures:profile.status==="active"&&profile.consent_ready===true?prior?.captures||[]:[],photo:profile.status==="active"&&profile.consent_ready===true?prior?.photo:undefined};return prior?prev.map(r=>r.profile.id===profileId?next:r):[next,...prev];});
      if(profile.status!=="active")setSelectedId(old=>old===profileId?"":old);
    });
  };
@@ -85,6 +85,7 @@ export function ConnectedProvider({children}:{children:ReactNode}){
  useEffect(()=>{const sync=(e:StorageEvent)=>{if(e.key===SESSION_KEY&&!e.newValue){active.current=null;refreshVersion.current++;setSession(null);setUser(null);setRecords([]);setSelectedId("");setRestoring(false);}};window.addEventListener("storage",sync);return()=>window.removeEventListener("storage",sync);},[]);
  const logout=async()=>{const token=active.current;clear();if(token)try{await request("/auth/logout",token,{method:"POST"});}catch{toast("Sesión local cerrada; no se confirmó la revocación remota.");}};
  useEffect(()=>{if(!session)return;let last=0;const activity=()=>{const now=Date.now();if(now-last<60000)return;last=now;void run(t=>request("/auth/activity",t,{method:"POST"})).catch(()=>{});};window.addEventListener("pointerdown",activity);window.addEventListener("keydown",activity);return()=>{window.removeEventListener("pointerdown",activity);window.removeEventListener("keydown",activity);};},[session]);
+ useEffect(()=>{if(!session||session.role==="privacy_officer")return;const sync=()=>{if(!document.hidden)void run(load).catch(()=>{});};const interval=window.setInterval(sync,30000);window.addEventListener("focus",sync);return()=>{clearInterval(interval);window.removeEventListener("focus",sync);};},[session]);
  const patients=records.map(toPatient), selected=records.find(r=>r.profile.id===selectedId&&r.profile.status==="active")||records.find(r=>r.profile.status==="active"),patient=patients.find(p=>p.id===selected?.profile.id);
  const disabled=()=>{toast("Operación no habilitada en el servidor de pruebas");return false;};
  const value:Store={user,login:()=>{throw Error("Usa el acceso autenticado");},logout:()=>{void logout();},patients,selectedId:selected?.profile.id||"",select:id=>setSelectedId(id),patient:patient as Patient,mediciones:records.flatMap(toMeasurements),consents:[],reports:[],addPatient:disabled,updatePatient:disabled,deletePatient:disabled,addMedicion:disabled,updateMedicion:disabled,deleteMedicion:disabled,setConsents:disabled,setReports:disabled,toast,toasts};

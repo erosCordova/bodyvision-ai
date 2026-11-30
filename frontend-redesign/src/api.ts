@@ -13,7 +13,7 @@ export async function image(path:string,token:string):Promise<string>{
  const blob=await r.blob();if(blob.type!=="image/png")throw Error("Formato de imagen inesperado");
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(String(reader.result));reader.onerror=reject;reader.readAsDataURL(blob);});
 }
-export type Profile={id:string;display_code:string;display_name:string|null;birth_year:number;sex:string|null;status:"active"|"restricted"|"archived";created_at:string;synthetic:boolean};
+export type Profile={phone?:string|null;consent_ready?:boolean|null;id:string;display_code:string;display_name:string|null;birth_year:number;sex:string|null;status:"active"|"restricted"|"archived";created_at:string;synthetic:boolean};
 export type Observation={id:string;profile_id:string;metric_code:string;value:number;unit:string;measured_at:string;method:"manual"|"device";instrument:string|null;notes:string|null;created_at:string};
 export type Metric={code:string;label:string;unit:string;min_value:number;max_value:number;allowed_methods:string[]};
 export type CapturePosture='front'|'side'|'back'|'unspecified';
