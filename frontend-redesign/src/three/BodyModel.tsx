@@ -6,6 +6,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import type { Sex } from "./assets";
 import * as M from "./materials";
 import {femalePoint,surfacePart,eyeRadius,type SurfacePart} from "./atlasAppearance";
+import {extendScalpHair} from "./atlasHair";
 
 export type Mode = "skin" | "muscle" | "skeleton" | "xray" | "thermal" | "holo" | "organs" | "arteries" | "veins" | "nerves" | "all";
 export const ReadyContext = createContext<(() => void) | null>(null);
@@ -101,8 +102,12 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
     const center=box.getCenter(new THREE.Vector3());
     const s=1.75/height;
     const transform=new THREE.Matrix4().makeScale(s,s,s).multiply(new THREE.Matrix4().makeTranslation(-center.x,-box.min.y,-center.z));
-    const details=(["hair","sclera","iris","cornea","lashes"] as const).map(part=>({part,geometry:geometryFor(skin,transform,"skin",sex,part)}));
-    return {layers:keys.map(layer=>({layer,geometry:geometryFor(roots.get(layer)!,transform,layer,sex)})),details};
+    const layers=keys.map(layer=>({layer,geometry:geometryFor(roots.get(layer)!,transform,layer,sex)}));
+    const details=(["hair","sclera","iris","cornea","lashes"] as const).map(part=>{
+      const geometry=geometryFor(skin,transform,"skin",sex,part);
+      return {part,geometry:part==="hair"&&sex==="female"?extendScalpHair(geometry,layers.find(p=>p.layer==="skin")!.geometry):geometry};
+    });
+    return {layers,details};
   },[gltfs,keys,sex]);
   const materials=useMemo(()=>{
     const standard=Object.fromEntries(LAYERS.map(layer=>[layer,new THREE.MeshStandardMaterial({color:layer==="skin"?(TONES[tone]||tone):COLORS[layer],roughness:layer==="skin"?.78:layer==="skeleton"?.8:.5,metalness:.02,emissive:new THREE.Color(COLORS[layer]).multiplyScalar(.06),emissiveIntensity:.35})])) as Record<Layer,THREE.MeshStandardMaterial>;
