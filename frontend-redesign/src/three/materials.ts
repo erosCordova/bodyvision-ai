@@ -344,3 +344,28 @@ export function atlasPonytailMaterial(){
  patch(m,{key:"atlas-natural-black-hair",albedo:`float strands=vn(p*vec3(430.0,18.0,430.0)); diffuseColor.rgb*=.72+.55*strands;`,height:`float h=.022*vn(p*vec3(650.0,22.0,650.0));`,bump:.55});
  return m;
 }
+
+
+// A restrained camera-relative rim on the exterior surface only.
+// Existing material shaders remain intact; the light follows the silhouette
+// while the camera orbits without changing the thermal or wireframe palette.
+export function silhouetteLight<T extends THREE.MeshStandardMaterial>(material:T):T {
+  const previous=material.onBeforeCompile;
+  const key=material.customProgramCacheKey();
+  material.customProgramCacheKey=()=>key+"|atlas-soft-rim-v1";
+  material.onBeforeCompile=(shader,renderer)=>{
+    previous.call(material,shader,renderer);
+    shader.fragmentShader=shader.fragmentShader.replace(
+      "#include <opaque_fragment>",
+      /* glsl */ `
+      {
+        float facing=clamp(dot(normalize(vViewPosition),normal),0.0,1.0);
+        float rim=smoothstep(.36,.96,1.0-facing);
+        outgoingLight+=vec3(.48,.70,.91)*(.16*rim);
+      }
+      #include <opaque_fragment>
+      `
+    );
+  };
+  return material;
+}
