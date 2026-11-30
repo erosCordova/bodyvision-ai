@@ -313,3 +313,34 @@ export function ageSkinMaterial(tone: string, years: number) {
     height: `float face = smoothstep(1.53,1.67,p.y); float lines = pow(0.5+0.5*sin(p.y*760.0+vn(p*vec3(48.0,20.0,48.0))*5.0),12.0); float h = vn(p*240.0)*0.015 + uAge*(0.055*face*lines + 0.025*vn(p*85.0));`, bump: 0.85 });
   return m;
 }
+
+// Fitted sports top with broad straps, scoop neck, underband and stitched seams.
+const SPORTS_TOP_MASK = `
+ float ax=abs(q.x);
+ float front=smoothstep(-0.035,0.045,q.z);
+ float neckline=mix(1.365,1.325,front)+0.098*smoothstep(0.032,0.108,ax);
+ float armhole=1.435-0.205*smoothstep(0.107,0.184,ax);
+ float edge=min(min(q.y-1.145,0.189-ax),min(neckline-q.y,armhole-q.y));
+`;
+export function sportsTopMaterial(){
+ const m=new THREE.MeshPhysicalMaterial({color:new THREE.Color("#263747"),roughness:.86,metalness:0,sheen:.62,sheenColor:new THREE.Color("#647789"),sheenRoughness:.75,clearcoat:.025,envMapIntensity:.55,side:THREE.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
+ patch(m,{key:"atlas-sports-top-v2",offset:.0048,uniforms:{uScale:{value:1}},uniformDecl:"uniform float uScale;",
+ discard:SPORTS_TOP_MASK+" if(edge<0.0) discard;",
+ albedo:`vec3 q=p; ${SPORTS_TOP_MASK}
+ float band=1.0-smoothstep(1.177,1.186,q.y);
+ float binding=1.0-smoothstep(.003,.009,edge);
+ float sideSeam=1.0-smoothstep(.0015,.0038,abs(ax-(.135+.012*sin((q.y-1.15)*15.0))));
+ float curvedSeam=1.0-smoothstep(.0012,.003,abs(q.y-(1.219+.025*pow(ax/.15,2.0))));
+ float stitch=(.65+.35*sin(q.y*1900.0))*sideSeam;
+ float rib=.91+.09*sin(q.x*1400.0);
+ diffuseColor.rgb *= mix(.91+.18*vn(p*510.0),rib,band);
+ diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.035,.057,.080),max(band,binding)*.72);
+ diffuseColor.rgb+=vec3(.045,.056,.065)*(stitch*.65+curvedSeam*.32);`,
+ height:`float h=.017*vn(p*950.0)+.008*sin(p.x*2100.0)*sin(p.y*1900.0);`,bump:.65});
+ return m;
+}
+export function atlasPonytailMaterial(){
+ const m=new THREE.MeshPhysicalMaterial({color:new THREE.Color("#100e0e"),roughness:.52,metalness:0,clearcoat:.12,clearcoatRoughness:.52,sheen:.25,sheenColor:new THREE.Color("#51423c"),sheenRoughness:.58,envMapIntensity:.65});
+ patch(m,{key:"atlas-natural-black-hair",albedo:`float strands=vn(p*vec3(430.0,18.0,430.0)); diffuseColor.rgb*=.72+.55*strands;`,height:`float h=.022*vn(p*vec3(650.0,22.0,650.0));`,bump:.55});
+ return m;
+}
