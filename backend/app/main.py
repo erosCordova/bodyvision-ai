@@ -203,6 +203,7 @@ def create_app(settings: Settings | None = None, engine: Engine | None = None) -
                     "/api/v1/health/live",
                     "/api/v1/health/ready",
                     "/api/v1/auth/login",
+                    "/api/v1/sandbox/consents/public",
                 }:
                     response = await call_next(request)
                 else:

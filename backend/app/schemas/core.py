@@ -11,6 +11,7 @@ class StrictInput(BaseModel):
 
 
 class ProfileInput(StrictInput):
+    phone: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{7,14}$")
     birth_year: int = Field(ge=1900)
     display_name: str | None = Field(default=None, max_length=100)
     sex: Literal["female", "male", "other"] | None = None
@@ -24,11 +25,14 @@ class ProfileInput(StrictInput):
 
 
 class ProfileUpdate(StrictInput):
+    phone: str | None = Field(default=None, pattern=r"^\+[1-9][0-9]{7,14}$")
     display_name: str | None = Field(default=None, max_length=100)
     status: Literal["active", "restricted"] | None = None
 
 
 class ProfileRead(BaseModel):
+    phone: str | None = None
+    consent_ready: bool | None = None
     id: UUID
     organization_id: UUID
     display_code: str

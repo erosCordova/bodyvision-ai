@@ -59,6 +59,8 @@ async def upload(
 ):
     key = cipher(request)
     params = context(scope, profile_id, True)
+    if not scope.connection.execute(text("SELECT sandbox_phone_ready(:org,:profile)"),params).scalar_one():
+        raise DomainError(403,"CONSENT_REQUIRED","El paciente debe autorizar el uso de sus datos.")
     if request.headers.get("X-Synthetic-Only") != "confirmed":
         raise DomainError(
             422, "SYNTHETIC_CONFIRMATION_REQUIRED", "Confirma que la imagen es ficticia."
