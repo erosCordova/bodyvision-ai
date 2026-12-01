@@ -1,9 +1,14 @@
 """Email consent for the hosted synthetic workspace; no staff acceptance."""
+import base64
 import hashlib
 import json
 import os
 import secrets
+from email.message import EmailMessage
+from email.utils import formataddr
 from typing import Annotated, Literal
+from urllib.error import HTTPError
+from urllib.parse import urlencode
 from urllib.request import Request as HttpRequest, urlopen
 from uuid import UUID, uuid4
 
@@ -46,41 +51,85 @@ def writer(request):
     if request.state.sandbox_role not in ("administrator", "specialist"):
         raise DomainError(403, "FORBIDDEN", "No tienes permiso para gestionar solicitudes.")
 
+def gmail_access_token(client_id: str, secret: str, refresh: str) -> str:
+    req = HttpRequest(
+        "https://oauth2.googleapis.com/token",
+        data=urlencode({
+            "client_id": client_id,
+            "client_secret": secret,
+            "refresh_token": refresh,
+            "grant_type": "refresh_token",
+        }).encode(),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    try:
+        with urlopen(req, timeout=10) as response:
+            payload = json.loads(response.read(32768))
+        access = payload["access_token"]
+        if not isinstance(access, str) or not access:
+            raise ValueError("Missing access token")
+        return access
+    except HTTPError as exc:
+        if exc.code in (400, 401, 403):
+            raise DomainError(
+                503, "GMAIL_AUTH_REQUIRED",
+                "La cuenta remitente de Gmail necesita una nueva autorización.",
+            ) from None
+        raise DomainError(502, "EMAIL_SEND_FAILED", "Gmail no está disponible.") from None
+    except Exception:
+        raise DomainError(502, "EMAIL_SEND_FAILED", "No se pudo conectar con Gmail.") from None
+
+
 def send_email(email: str, token: str) -> str:
-    key = os.environ.get("RESEND_API_KEY", "")
-    sender = os.environ.get("CONSENT_EMAIL_FROM", "BodyVision <onboarding@resend.dev>")
-    allowed = {
-        v.strip().lower()
-        for v in os.environ.get("CONSENT_TEST_EMAILS", "").split(",")
-        if v.strip()
-    }
-    if not key or not allowed:
-        raise DomainError(503, "EMAIL_NOT_CONFIGURED", "El servicio de correo aún no está configurado.")
-    if email.lower() not in allowed:
-        raise DomainError(403, "EMAIL_RECIPIENT_NOT_VERIFIED", "Correo no autorizado para pruebas.")
+    client_id = os.environ.get("GMAIL_CLIENT_ID", "").strip()
+    secret = os.environ.get("GMAIL_CLIENT_SECRET", "").strip()
+    refresh = os.environ.get("GMAIL_REFRESH_TOKEN", "").strip()
+    sender = os.environ.get("GMAIL_SENDER", "").strip()
+    if not all((client_id, secret, refresh, sender)):
+        raise DomainError(
+            503, "EMAIL_NOT_CONFIGURED",
+            "El administrador debe autorizar la cuenta remitente de Gmail.",
+        )
+    # Send only a generic invitation. No patient identity or health data.
     link = "https://bodyvision-ai-redesign.onrender.com/#/autorizar/" + token
-    body = (
+    message = EmailMessage()
+    message["From"] = formataddr(("BodyVision", sender))
+    message["To"] = email
+    message["Subject"] = "BodyVision | Solicitud de autorización"
+    message.set_content(
         "BodyVision: tienes una solicitud de autorización pendiente.\n\n"
         "Abre este enlace para leer las condiciones y aceptar o rechazar:\n"
         + link
         + "\n\nEl enlace vence en 24 horas. Si no esperabas este correo, ignóralo."
     )
+    raw = base64.urlsafe_b64encode(message.as_bytes()).decode("ascii")
+    access = gmail_access_token(client_id, secret, refresh)
     req = HttpRequest(
-        "https://api.resend.com/emails",
-        data=json.dumps({
-            "from": sender, "to": [email], "subject": "BodyVision | Solicitud de autorización",
-            "text": body,
-        }).encode(),
-        headers={"Authorization": "Bearer " + key, "Content-Type": "application/json",
-                 "User-Agent": "BodyVision/1.0"},
+        "https://gmail.googleapis.com/gmail/v1/users/me/messages/send",
+        data=json.dumps({"raw": raw}).encode(),
+        headers={"Authorization": "Bearer " + access, "Content-Type": "application/json"},
         method="POST",
     )
     try:
         with urlopen(req, timeout=10) as response:
             result = json.loads(response.read(32768))
-        return str(UUID(result["id"]))
+        identifier = result.get("id")
+        if not isinstance(identifier, str) or not identifier or len(identifier) > 256:
+            raise ValueError("Invalid Gmail message ID")
+        return identifier
+    except HTTPError as exc:
+        if exc.code in (401, 403):
+            raise DomainError(
+                503, "GMAIL_AUTH_REQUIRED",
+                "Revisa la autorización y el permiso de envío de Gmail.",
+            ) from None
+        if exc.code == 429:
+            raise DomainError(429, "EMAIL_RATE_LIMIT", "Gmail alcanzó su límite de envío.") from None
+        raise DomainError(502, "EMAIL_SEND_FAILED", "Gmail no aceptó el correo.") from None
     except Exception:
-        raise DomainError(502, "EMAIL_SEND_FAILED", "No se pudo enviar el correo. Revisa el servicio.") from None
+        raise DomainError(502, "EMAIL_SEND_FAILED", "No se pudo enviar el correo.") from None
+
 
 @router.get("/sandbox/consents")
 def list_consents(scope: Scope):
