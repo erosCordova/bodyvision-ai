@@ -219,8 +219,8 @@ export function ExpedienteDetalle() {
       <Link to="/app/expedientes" className="mb-4 inline-flex items-center gap-2 text-sm text-slate-400 hover:text-white"><ArrowLeft size={15} /> Expedientes</Link>
       <div className="grid gap-5 xl:grid-cols-[1.05fr_1fr]">
         <Panel pad={false}>
-          {valid?<BodyScene className="h-[560px] rounded-2xl" distance={4.5} rotateSpeed={1.2}>
-            <BodyModel sex={p.sexo} heightCm={p.altura} weightKg={p.peso} ageYears={p.edad} fat={fat} mus={mus} tone={p.tono} />
+          {valid?<BodyScene hologramPreview className="h-[560px] rounded-2xl" distance={4.5} rotateSpeed={1.2}>
+            <BodyModel mode="holo" sex={p.sexo} heightCm={p.altura} weightKg={p.peso} ageYears={p.edad} fat={fat} mus={mus} tone={p.tono} />
           </BodyScene>:<div className="grid h-[560px] place-items-center text-slate-400">Modelo no disponible: completa peso y altura del expediente activo</div>}
         </Panel>
         <div className="space-y-5">

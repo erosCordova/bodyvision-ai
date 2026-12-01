@@ -49,7 +49,7 @@ const FAQ = [
 export default function Landing() {
   const nav = useNavigate();
   const [hero, setHero] = useState<"robot"|"atlas">("robot");
-  const [mode, setMode] = useState<Mode>("skin");
+  const [mode, setMode] = useState<Mode>("holo");
   const [sex, setSex] = useState<Sex>("male");
   const [fat, setFat] = useState(0);
   const [menu, setMenu] = useState(false);
@@ -129,7 +129,7 @@ export default function Landing() {
           <Reveal delay={0.15}>
             <div id="hero-visual" className="panel panel-glow relative scroll-mt-24 overflow-hidden rounded-3xl">
               {hero==="robot"?<div className="relative h-[500px] md:h-[660px] bg-[radial-gradient(ellipse_at_center,#102e43_0%,#071522_55%,#070e19_100%)]"><div className="absolute inset-x-0 top-20 bottom-12"><LandingRobot/></div><div className="pointer-events-none absolute inset-x-0 bottom-5 text-center"><div className="font-display text-sm font-semibold tracking-[.2em] text-cyan-200">BODYVISION</div><div className="mt-1 text-xs text-slate-400">Mueve el cursor</div></div></div>:<>
-              <BodyScene className="h-[560px] md:h-[660px]" distance={5.4} autoRotate rotateSpeed={1.4}>
+              <BodyScene hologramPreview={mode==="holo"} className="h-[560px] md:h-[660px]" distance={5.4} autoRotate rotateSpeed={1.4}>
                 <BodyModel sex={sex} mode={mode} fat={fat} mus={fat < 0 ? -fat * 0.35 : 0} />
               </BodyScene>
               <div className="absolute left-4 top-16 flex flex-col gap-2">

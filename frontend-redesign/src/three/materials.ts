@@ -242,7 +242,7 @@ void main(){
   float fr = pow(1.0 - clamp(dot(n,v),0.0,1.0), 2.5);
   float t = clamp(vHeat + 0.04*sin(vY*60.0 - uTime*2.0), 0.0, 1.0);
   vec3 col = ramp(t) * l + fr * vec3(0.4,0.7,1.0) * 0.45;
-  float sweep = exp(-pow((vY - (fract(uTime*0.18)*2.0 - 0.1))*10.0, 2.0));
+  float sweep = exp(-pow((vY - (fract(uTime/4.8)*1.75))*34.0, 2.0));
   col += sweep * vec3(0.5,0.9,1.0) * 0.5;
   gl_FragColor = vec4(col, 1.0);
 }`,

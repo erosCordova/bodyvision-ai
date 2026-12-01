@@ -51,7 +51,7 @@ export default function AnalisisIA() {
           </div>
         </Panel><Panel title="Datos del paciente"><dl className="space-y-3 text-sm">{[["Edad",fmt(p.edad," años")],["Estatura",fmt(p.altura," cm")],["Peso",fmt(p.peso," kg")],["IMC",fmt(imc)],["Grasa corporal",fmt(p.grasa,"%")],["Masa muscular",fmt(p.musculo,"%")]].map(([label,value])=><div key={label} className="flex justify-between gap-2 border-b border-white/5 pb-2"><dt className="text-slate-400">{label}</dt><dd className="font-semibold text-white">{value}</dd></div>)}</dl></Panel></div>
         <div className="min-w-0 space-y-5"><Panel pad={false}>
-          <BodyScene className="h-[600px] rounded-2xl" distance={4.6 * Math.max(1, sc)} ring="#f59e0b" rotateSpeed={1}>
+          <BodyScene hologramPreview className="h-[600px] rounded-2xl" distance={4.6 * Math.max(1, sc)} ring="#f59e0b" rotateSpeed={1}>
             <BodyModel key={p.id} sex={p.sexo} heightCm={p.altura} weightKg={p.peso} ageYears={p.edad} fat={fat} mus={mus} mode="thermal" />
             <Annotation position={position(0,1.69,.1)} label="Edad" value={`${p.edad} años`} color="#fb923c" align="left" />
             <Annotation position={position(.1,1.3,.1)} label="Masa muscular total" value={`${p.musculo}%`} color="#22d3ee" />

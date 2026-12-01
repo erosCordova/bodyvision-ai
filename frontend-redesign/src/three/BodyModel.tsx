@@ -15,7 +15,7 @@ export const TONES: Record<string, string> = { claro:"#e2b79c", medio:"#c68a64",
 export interface BodyModelProps {
   sex: Sex; fat?:number; mus?:number; mode?:Mode; tone?:string; garments?:boolean;
   heightCm?:number; weightKg?:number; ageYears?:number;
-  position?:[number,number,number]; rotationY?:number; highlight?:boolean; dashboardHologram?:boolean;
+  position?:[number,number,number]; rotationY?:number; highlight?:boolean;
 }
 
 const COLORS = {skeleton:"#e8dfc9",muscles:"#c94f45",organs:"#d9725f",arteries:"#ef4444",veins:"#3b82f6",nerves:"#f5c542",skin:"#eab391"} as const;
@@ -23,7 +23,7 @@ type Layer = keyof typeof COLORS;
 const LAYERS = Object.keys(COLORS) as Layer[];
 const VIEWS:Record<Mode,Layer[]> = {
  skin:["skin"], muscle:["muscles"], skeleton:["skeleton"], xray:["skeleton","organs","arteries","veins","skin"],
- thermal:["skin"], holo:["skin"], organs:["organs"], arteries:["arteries"], veins:["veins"], nerves:["nerves"], all:LAYERS,
+ thermal:["skin"], holo:["skeleton","organs","skin"], organs:["organs"], arteries:["arteries"], veins:["veins"], nerves:["nerves"], all:LAYERS,
 };
 const url=(layer:Layer)=>import.meta.env.BASE_URL+"models/zanatomy/"+layer+".glb";
 const draco=import.meta.env.BASE_URL+"draco/";
@@ -88,10 +88,10 @@ function geometryFor(root:THREE.Object3D, transform:THREE.Matrix4, layer:Layer, 
   return merged;
 }
 
-export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=true,heightCm=175,weightKg,ageYears=30,position=[0,0,0],rotationY=0,dashboardHologram=false}:BodyModelProps){
-  const holographic=dashboardHologram&&mode==="holo";
-  const wanted:Layer[]=holographic?["skeleton","organs","skin"]:VIEWS[mode];
-  const keys=useMemo(()=>Array.from(new Set<Layer>(["skin","skeleton",...(holographic?["organs"] as Layer[]:VIEWS[mode])])),[mode,holographic]);
+export function BodyModel({sex,fat=0,mus=0,mode="holo",tone="medio",garments=true,heightCm=175,weightKg,ageYears=30,position=[0,0,0],rotationY=0}:BodyModelProps){
+  const holographic=mode==="holo";
+  const wanted=VIEWS[mode];
+  const keys=useMemo(()=>Array.from(new Set<Layer>(["skin","skeleton",...VIEWS[mode]])),[mode]);
   const gltfs=useGLTF(keys.map(url),draco);
   const ready=useContext(ReadyContext);
   const group=useRef<THREE.Group>(null);
@@ -143,7 +143,7 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
           const shell=layer==="skin",material=shell?scanMaterials.shell:layer==="organs"?scanMaterials.organ:scanMaterials.bone;
           return <group key={layer}>
             <mesh geometry={geometry} material={material} renderOrder={shell?5:layer==="organs"?2:1}/>
-            {shell&&<mesh geometry={geometry} material={scanMaterials.wire} renderOrder={6}/>}
+            {shell&&<><mesh geometry={geometry} material={scanMaterials.wire} renderOrder={6}/>{parts.details.filter(p=>p.part==="hair").map(({part,geometry})=><mesh key={part} geometry={geometry} material={scanMaterials.shell} renderOrder={5}/>)}</>}
           </group>;
         }
         const wire=layer==="skin"&&(mode==="holo"||mode==="xray"||mode==="all");
@@ -154,7 +154,7 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
           {layer==="skin"&&mode==="skin"&&garments&&<><mesh geometry={geometry} material={materials.bottom} castShadow receiveShadow/>{sex==="female"&&<mesh geometry={geometry} material={materials.bra} receiveShadow/>}</>}
         </group>;
       })}
-      {holographic&&<AtlasScanRing/>}
+      {(holographic||mode==="thermal")&&<AtlasScanRing/>}
     </group>
   </group>;
 }

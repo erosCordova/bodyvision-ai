@@ -61,7 +61,7 @@ function PatientCapture() {
       <div className="grid gap-5 xl:grid-cols-[1.4fr_1fr]">
         <Panel pad={false}>
           {done ? (
-            <div className="relative"><BodyScene key={attempt} onReady={markReady} className="h-[600px] rounded-2xl" distance={4.5} ring="#34d399">
+            <div className="relative"><BodyScene hologramPreview key={attempt} onReady={markReady} className="h-[600px] rounded-2xl" distance={4.5} ring="#34d399">
               <BodyModel sex={patient.sexo} heightCm={patient.altura} weightKg={patient.peso} ageYears={patient.edad} fat={fat} mus={mus} tone={patient.tono} mode="holo" />
             </BodyScene><div className="absolute bottom-4 left-4 z-10 flex gap-2"><Btn onClick={reset}>Ver fotografías</Btn>{modelTimeout&&!modelReady&&<Btn variant="primary" onClick={openAtlas}>Reintentar carga</Btn>}</div></div>
           ) : (

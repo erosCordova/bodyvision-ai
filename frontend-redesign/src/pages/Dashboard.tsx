@@ -73,7 +73,7 @@ export default function Dashboard() {
         <Panel title="Gemelo digital" className="xl:col-span-3" pad={false}>
           <div className="p-3">
             <BodyScene className="h-[360px] rounded-xl" distance={4.65} sparkles={false} rotateSpeed={1.15} hologramPreview bg="#050e1b">
-              <BodyModel sex={validBody?patient.sexo:"male"} heightCm={validBody?patient.altura:175} weightKg={validBody?patient.peso:undefined} ageYears={validBody?patient.edad:30} fat={validBody?fat:0} mus={validBody?mus:0} mode="holo" dashboardHologram />
+              <BodyModel sex={validBody?patient.sexo:"male"} heightCm={validBody?patient.altura:175} weightKg={validBody?patient.peso:undefined} ageYears={validBody?patient.edad:30} fat={validBody?fat:0} mus={validBody?mus:0} mode="holo" />
             </BodyScene>
             {!validBody&&<p className="mt-2 text-center text-xs text-slate-400">Atlas de referencia · sin datos corporales completos</p>}
             <Btn variant="outline" className="mt-3 w-full !py-2 text-xs" onClick={() => nav(validBody?"/app/vision-3d":"/app/expedientes")}>

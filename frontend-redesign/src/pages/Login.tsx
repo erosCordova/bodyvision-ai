@@ -89,7 +89,7 @@ export default function Login() {
         </div>
       </div>
       <div className="relative hidden overflow-hidden lg:block">
-        <BodyScene className="absolute inset-0 h-full w-full" distance={5.4} autoRotate rotateSpeed={1.2} sparkles={false}><BodyModel sex="male" mode="holo" /></BodyScene>
+        <BodyScene hologramPreview className="absolute inset-0 h-full w-full" distance={5.4} autoRotate rotateSpeed={1.2} sparkles={false}><BodyModel sex="male" mode="holo" /></BodyScene>
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-r from-ink-950 via-ink-950/20 to-transparent" />
         <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-ink-950/90 via-transparent to-transparent" />
         <div className="absolute bottom-14 left-12 right-12">

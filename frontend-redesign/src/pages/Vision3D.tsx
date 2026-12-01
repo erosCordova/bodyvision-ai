@@ -33,7 +33,7 @@ export default function Vision3D() {
 function PatientVision() {
   const { patient: p } = useStore();
   const base = bodyParams(p);
-  const [mode, setMode] = useState<Mode>("skin");
+  const [mode, setMode] = useState<Mode>("holo");
   const [view, setView] = useState<ViewPreset>("3q");
   const [tick, setTick] = useState(0);
   const [rot, setRot] = useState(true);
@@ -49,7 +49,7 @@ function PatientVision() {
       <div className="grid gap-5 xl:grid-cols-[1fr_340px]">
         <Panel pad={false} className="overflow-hidden">
           <div className="relative">
-            <BodyScene className="h-[calc(100vh-190px)] min-h-[560px]" autoRotate={rot} view={view} viewTick={tick} distance={4.5 * Math.max(1, p.altura / 175)}>
+            <BodyScene hologramPreview={mode==="holo"} className="h-[calc(100vh-190px)] min-h-[560px]" autoRotate={rot} view={view} viewTick={tick} distance={4.5 * Math.max(1, p.altura / 175)}>
               <BodyModel sex={p.sexo} heightCm={p.altura} weightKg={p.peso} ageYears={p.edad} fat={base.fat + dfat} mus={base.mus + dmus} mode={mode} tone={tone} garments={garm} />
             </BodyScene>
             <div className="absolute left-3 top-3 flex max-w-[calc(100%-1.5rem)] flex-wrap gap-1.5 rounded-2xl border border-white/10 bg-slate-950/70 p-1.5 backdrop-blur">
