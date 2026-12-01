@@ -8,6 +8,7 @@ import * as M from "./materials";
 import {femalePoint,surfacePart,eyeRadius,type SurfacePart} from "./atlasAppearance";
 import {extendScalpHair} from "./atlasHair";
 import {AtlasScanRing,hologramSurface,scanHeight} from "./AtlasHologram";
+import {buildHaloProfile} from "./atlasHaloProfile";
 
 export type Mode = "skin" | "muscle" | "skeleton" | "xray" | "thermal" | "holo" | "organs" | "arteries" | "veins" | "nerves" | "all";
 export const ReadyContext = createContext<(() => void) | null>(null);
@@ -111,17 +112,18 @@ export function BodyModel({sex,fat=0,mus=0,mode="holo",tone="medio",garments=tru
     });
     return {layers,details};
   },[gltfs,keys,sex]);
-  const scanMaterials=useMemo(()=>holographic?{shell:hologramSurface("shell"),bone:hologramSurface("bone"),organ:hologramSurface("organ"),wire:new THREE.MeshBasicMaterial({color:"#48dfff",wireframe:true,transparent:true,opacity:.075,depthWrite:false,side:THREE.FrontSide,toneMapped:false})}:null,[holographic]);
+  const haloProfile=useMemo(()=>holographic||mode==="thermal"?buildHaloProfile([parts.layers.find(p=>p.layer==="skin")!.geometry.getAttribute("position"),...parts.details.filter(p=>p.part==="hair").map(p=>p.geometry.getAttribute("position"))]):null,[parts,holographic,mode]);
+  const scanMaterials=useMemo(()=>holographic?{shell:hologramSurface("shell"),bone:hologramSurface("bone"),organ:hologramSurface("organ")}:null,[holographic]);
   useEffect(()=>()=>{if(scanMaterials)Object.values(scanMaterials).forEach(m=>m.dispose());},[scanMaterials]);
   const materials=useMemo(()=>{
     const standard=Object.fromEntries(LAYERS.map(layer=>[layer,new THREE.MeshStandardMaterial({color:layer==="skin"?(TONES[tone]||tone):COLORS[layer],roughness:layer==="skin"?.78:layer==="skeleton"?.8:.5,metalness:.02,emissive:new THREE.Color(COLORS[layer]).multiplyScalar(.06),emissiveIntensity:.35})])) as Record<Layer,THREE.MeshStandardMaterial>;
     standard.skin.dispose();
     standard.skin = M.silhouetteLight(M.ageSkinMaterial(TONES[tone] || tone, ageYears));
-    return {standard,details:{hair:M.silhouetteLight(sex==="female"?M.atlasPonytailMaterial():new THREE.MeshStandardMaterial({color:"#101010",roughness:.65,metalness:0})),sclera:new THREE.MeshStandardMaterial({color:"#f0e8e3",roughness:.32,metalness:0}),iris:new THREE.MeshStandardMaterial({color:"#ffffff",vertexColors:true,roughness:.48,metalness:0}),cornea:new THREE.MeshPhysicalMaterial({color:"#ffffff",vertexColors:true,transparent:true,depthWrite:false,roughness:.12,clearcoat:1,clearcoatRoughness:.1,metalness:0}),lashes:new THREE.MeshStandardMaterial({color:"#171412",roughness:.8,metalness:0})},thermal:M.thermalMaterial(),holo:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.72,depthWrite:false,side:THREE.DoubleSide}),xray:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide}),bottom:M.silhouetteLight(M.garmentMaterial(sex==="male"?"shorts":"bikini",1,"#12161d")),bra:M.silhouetteLight(M.sportsTopMaterial())};
+    return {standard,details:{hair:M.silhouetteLight(sex==="female"?M.atlasPonytailMaterial():new THREE.MeshStandardMaterial({color:"#101010",roughness:.65,metalness:0})),sclera:new THREE.MeshStandardMaterial({color:"#f0e8e3",roughness:.32,metalness:0}),iris:new THREE.MeshStandardMaterial({color:"#ffffff",vertexColors:true,roughness:.48,metalness:0}),cornea:new THREE.MeshPhysicalMaterial({color:"#ffffff",vertexColors:true,transparent:true,depthWrite:false,roughness:.12,clearcoat:1,clearcoatRoughness:.1,metalness:0}),lashes:new THREE.MeshStandardMaterial({color:"#171412",roughness:.8,metalness:0})},thermal:M.thermalMaterial(),xray:new THREE.MeshBasicMaterial({color:"#63e4ff",wireframe:true,transparent:true,opacity:.23,depthWrite:false,side:THREE.DoubleSide}),bottom:M.silhouetteLight(M.garmentMaterial(sex==="male"?"shorts":"bikini",1,"#12161d")),bra:M.silhouetteLight(M.sportsTopMaterial())};
   },[tone,sex,ageYears]);
   useEffect(()=>{ready?.();},[ready,parts]);
   useEffect(()=>()=>{parts.layers.forEach(p=>p.geometry.dispose());parts.details.forEach(p=>p.geometry.dispose());},[parts]);
-  useEffect(()=>()=>{Object.values(materials.standard).forEach(m=>m.dispose());Object.values(materials.details).forEach(m=>m.dispose());materials.thermal.dispose();materials.holo.dispose();materials.xray.dispose();materials.bottom.dispose();materials.bra.dispose();},[materials]);
+  useEffect(()=>()=>{Object.values(materials.standard).forEach(m=>m.dispose());Object.values(materials.details).forEach(m=>m.dispose());materials.thermal.dispose();materials.xray.dispose();materials.bottom.dispose();materials.bra.dispose();},[materials]);
   useFrame((state,dt)=>{
     materials.thermal.uniforms.uTime.value=state.clock.elapsedTime;
     if(scanMaterials){const y=scanHeight(state.clock.elapsedTime);scanMaterials.shell.uniforms.uScan.value=y;scanMaterials.bone.uniforms.uScan.value=y;scanMaterials.organ.uniforms.uScan.value=y;}
@@ -143,18 +145,18 @@ export function BodyModel({sex,fat=0,mus=0,mode="holo",tone="medio",garments=tru
           const shell=layer==="skin",material=shell?scanMaterials.shell:layer==="organs"?scanMaterials.organ:scanMaterials.bone;
           return <group key={layer}>
             <mesh geometry={geometry} material={material} renderOrder={shell?5:layer==="organs"?2:1}/>
-            {shell&&<><mesh geometry={geometry} material={scanMaterials.wire} renderOrder={6}/>{parts.details.filter(p=>p.part==="hair").map(({part,geometry})=><mesh key={part} geometry={geometry} material={scanMaterials.shell} renderOrder={5}/>)}</>}
+            {shell&&parts.details.filter(p=>p.part==="hair").map(({part,geometry})=><mesh key={part} geometry={geometry} material={scanMaterials.shell} renderOrder={5}/>)}
           </group>;
         }
-        const wire=layer==="skin"&&(mode==="holo"||mode==="xray"||mode==="all");
-        const material=layer==="skin"?(mode==="holo"?materials.holo:wire?materials.xray:mode==="thermal"?materials.thermal:materials.standard.skin):materials.standard[layer];
+        const wire=layer==="skin"&&(mode==="xray"||mode==="all");
+        const material=layer==="skin"?(wire?materials.xray:mode==="thermal"?materials.thermal:materials.standard.skin):materials.standard[layer];
         return <group key={layer}>
           <mesh geometry={geometry} material={material} castShadow={!wire} receiveShadow={!wire} renderOrder={wire?8:0}/>
           {layer==="skin"&&parts.details.map(({part,geometry})=><mesh key={part} geometry={geometry} material={wire?material:materials.details[part]} castShadow={!wire&&part!=="cornea"} receiveShadow={!wire} renderOrder={wire?8:part==="cornea"?2:0}/>)}
           {layer==="skin"&&mode==="skin"&&garments&&<><mesh geometry={geometry} material={materials.bottom} castShadow receiveShadow/>{sex==="female"&&<mesh geometry={geometry} material={materials.bra} receiveShadow/>}</>}
         </group>;
       })}
-      {(holographic||mode==="thermal")&&<AtlasScanRing/>}
+      {haloProfile&&<AtlasScanRing profile={haloProfile}/>}
     </group>
   </group>;
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { useRef } from "react";
 import { useFrame } from "@react-three/fiber";
+import {haloAt,type HaloProfile} from "./atlasHaloProfile";
 
 // Atlas-local coordinates keep the scan aligned with the scaled anatomy.
 export function scanHeight(seconds:number){
@@ -36,12 +37,11 @@ export function hologramSurface(kind:"shell"|"bone"|"organ"){
         float facing=clamp(dot(normalize(vN),normalize(vV)),0.0,1.0);
         float rim=pow(1.0-facing,2.3);
         float sweep=exp(-pow((vP.y-uScan)*34.0,2.0));
-        float stripe=smoothstep(.84,.99,sin(vP.y*290.0)*.5+.5);
         vec3 tint=uTint;
         float alpha=.22+.24*rim;
         float light=.70+.45*facing+.50*rim;
         if(uKind<.5){
-          alpha=.055+.36*rim+.055*stripe+.16*sweep;
+          alpha=.065+.34*rim+.12*sweep;
           light=.8+1.45*rim+.75*sweep;
         }else if(uKind>1.5){
           alpha=.25+.24*rim;
@@ -53,24 +53,39 @@ export function hologramSurface(kind:"shell"|"bone"|"organ"){
   });
 }
 
-// Thin ring plus a softer outer ring, both following the same scan phase.
-export function AtlasScanRing(){
+// A complete circular ring, in the same coordinate system as the atlas.
+// The far side is dimmer so it visually passes behind the translucent body.
+export function AtlasScanRing({profile}:{profile:HaloProfile}){
   const ring=useRef<THREE.Group>(null);
   useFrame(({clock})=>{
     if(!ring.current)return;
-    const t=scanHeight(clock.elapsedTime);
-    ring.current.position.y=t;
-    const width=.18+.17*Math.exp(-Math.pow((t-1.35)/.28,2))+.11*Math.exp(-Math.pow((t-.89)/.27,2));
-    ring.current.scale.set(width,1,width*.85);
+    const y=scanHeight(clock.elapsedTime);
+    const {x,z,radius}=haloAt(profile,y);
+    ring.current.position.set(x,y,z);
+    ring.current.scale.setScalar(radius);
   });
-  return <group ref={ring}>
+  return <group ref={ring} position={[0,0,0]} scale={.25}>
     <mesh rotation-x={Math.PI/2} renderOrder={12}>
-      <torusGeometry args={[1,.012,8,96]}/>
-      <meshBasicMaterial color={new THREE.Color(1.1,2.5,3.2)} toneMapped={false} transparent opacity={.88} depthWrite={false}/>
-    </mesh>
-    <mesh rotation-x={Math.PI/2} renderOrder={12}>
-      <torusGeometry args={[1.055,.019,8,96]}/>
-      <meshBasicMaterial color="#36ddff" toneMapped={false} transparent opacity={.22} depthWrite={false}/>
+      <torusGeometry args={[1,.012,12,128]}/>
+      <shaderMaterial transparent depthWrite={false} toneMapped={false}
+        vertexShader={`
+          varying float vNear;
+          void main(){
+            vec3 center=(modelMatrix*vec4(0.,0.,0.,1.)).xyz;
+            vec3 point=(modelMatrix*vec4(position,1.)).xyz;
+            vec3 radial=point-center;
+            vec3 view=cameraPosition-center;
+            vNear=dot(normalize(vec3(radial.x,0.,radial.z)),normalize(vec3(view.x,0.,view.z)+vec3(0.,0.,.00001)));
+            gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);
+          }
+        `}
+        fragmentShader={`
+          varying float vNear;
+          void main(){
+            float front=smoothstep(-.45,.35,vNear);
+            gl_FragColor=vec4(vec3(.38,1.5,1.9)*mix(.56,1.,front),mix(.26,.86,front));
+          }
+        `} />
     </mesh>
   </group>;
 }
