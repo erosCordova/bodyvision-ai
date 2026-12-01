@@ -7,6 +7,7 @@ import type { Sex } from "./assets";
 import * as M from "./materials";
 import {femalePoint,surfacePart,eyeRadius,type SurfacePart} from "./atlasAppearance";
 import {extendScalpHair} from "./atlasHair";
+import {AtlasScanRing,hologramSurface,scanHeight} from "./AtlasHologram";
 
 export type Mode = "skin" | "muscle" | "skeleton" | "xray" | "thermal" | "holo" | "organs" | "arteries" | "veins" | "nerves" | "all";
 export const ReadyContext = createContext<(() => void) | null>(null);
@@ -14,7 +15,7 @@ export const TONES: Record<string, string> = { claro:"#e2b79c", medio:"#c68a64",
 export interface BodyModelProps {
   sex: Sex; fat?:number; mus?:number; mode?:Mode; tone?:string; garments?:boolean;
   heightCm?:number; weightKg?:number; ageYears?:number;
-  position?:[number,number,number]; rotationY?:number; highlight?:boolean;
+  position?:[number,number,number]; rotationY?:number; highlight?:boolean; dashboardHologram?:boolean;
 }
 
 const COLORS = {skeleton:"#e8dfc9",muscles:"#c94f45",organs:"#d9725f",arteries:"#ef4444",veins:"#3b82f6",nerves:"#f5c542",skin:"#eab391"} as const;
@@ -87,9 +88,10 @@ function geometryFor(root:THREE.Object3D, transform:THREE.Matrix4, layer:Layer, 
   return merged;
 }
 
-export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=true,heightCm=175,weightKg,ageYears=30,position=[0,0,0],rotationY=0}:BodyModelProps){
-  const wanted=VIEWS[mode];
-  const keys=useMemo(()=>Array.from(new Set<Layer>(["skin","skeleton",...VIEWS[mode]])),[mode]);
+export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=true,heightCm=175,weightKg,ageYears=30,position=[0,0,0],rotationY=0,dashboardHologram=false}:BodyModelProps){
+  const holographic=dashboardHologram&&mode==="holo";
+  const wanted:Layer[]=holographic?["skeleton","organs","skin"]:VIEWS[mode];
+  const keys=useMemo(()=>Array.from(new Set<Layer>(["skin","skeleton",...(holographic?["organs"] as Layer[]:VIEWS[mode])])),[mode,holographic]);
   const gltfs=useGLTF(keys.map(url),draco);
   const ready=useContext(ReadyContext);
   const group=useRef<THREE.Group>(null);
@@ -109,6 +111,8 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
     });
     return {layers,details};
   },[gltfs,keys,sex]);
+  const scanMaterials=useMemo(()=>holographic?{shell:hologramSurface("shell"),bone:hologramSurface("bone"),organ:hologramSurface("organ"),wire:new THREE.MeshBasicMaterial({color:"#48dfff",wireframe:true,transparent:true,opacity:.075,depthWrite:false,side:THREE.FrontSide,toneMapped:false})}:null,[holographic]);
+  useEffect(()=>()=>{if(scanMaterials)Object.values(scanMaterials).forEach(m=>m.dispose());},[scanMaterials]);
   const materials=useMemo(()=>{
     const standard=Object.fromEntries(LAYERS.map(layer=>[layer,new THREE.MeshStandardMaterial({color:layer==="skin"?(TONES[tone]||tone):COLORS[layer],roughness:layer==="skin"?.78:layer==="skeleton"?.8:.5,metalness:.02,emissive:new THREE.Color(COLORS[layer]).multiplyScalar(.06),emissiveIntensity:.35})])) as Record<Layer,THREE.MeshStandardMaterial>;
     standard.skin.dispose();
@@ -120,6 +124,7 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
   useEffect(()=>()=>{Object.values(materials.standard).forEach(m=>m.dispose());Object.values(materials.details).forEach(m=>m.dispose());materials.thermal.dispose();materials.holo.dispose();materials.xray.dispose();materials.bottom.dispose();materials.bra.dispose();},[materials]);
   useFrame((state,dt)=>{
     materials.thermal.uniforms.uTime.value=state.clock.elapsedTime;
+    if(scanMaterials){const y=scanHeight(state.clock.elapsedTime);scanMaterials.shell.uniforms.uScan.value=y;scanMaterials.bone.uniforms.uScan.value=y;scanMaterials.organ.uniforms.uScan.value=y;}
     if(group.current){
       const height = THREE.MathUtils.clamp(heightCm,100,230);
       const stature = height / 175;
@@ -134,6 +139,13 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
   return <group position={position} rotation={[0,rotationY,0]}>
     <group ref={group}>
       {parts.layers.filter(p=>wanted.includes(p.layer)).map(({layer,geometry})=>{
+        if(scanMaterials){
+          const shell=layer==="skin",material=shell?scanMaterials.shell:layer==="organs"?scanMaterials.organ:scanMaterials.bone;
+          return <group key={layer}>
+            <mesh geometry={geometry} material={material} renderOrder={shell?5:layer==="organs"?2:1}/>
+            {shell&&<mesh geometry={geometry} material={scanMaterials.wire} renderOrder={6}/>}
+          </group>;
+        }
         const wire=layer==="skin"&&(mode==="holo"||mode==="xray"||mode==="all");
         const material=layer==="skin"?(mode==="holo"?materials.holo:wire?materials.xray:mode==="thermal"?materials.thermal:materials.standard.skin):materials.standard[layer];
         return <group key={layer}>
@@ -142,6 +154,7 @@ export function BodyModel({sex,fat=0,mus=0,mode="skin",tone="medio",garments=tru
           {layer==="skin"&&mode==="skin"&&garments&&<><mesh geometry={geometry} material={materials.bottom} castShadow receiveShadow/>{sex==="female"&&<mesh geometry={geometry} material={materials.bra} receiveShadow/>}</>}
         </group>;
       })}
+      {holographic&&<AtlasScanRing/>}
     </group>
   </group>;
 }

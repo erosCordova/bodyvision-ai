@@ -107,6 +107,7 @@ interface SceneProps {
   maxDistance?: number;
   rotateSpeed?: number;
   onReady?: () => void;
+  hologramPreview?: boolean;
 }
 
 export function BodyScene({
@@ -123,13 +124,14 @@ export function BodyScene({
   maxDistance = 7,
   rotateSpeed = 1.1,
   onReady,
+  hologramPreview = false,
 }: SceneProps) {
   const [ready, setReady] = useState(false);
   const markReady = useCallback(()=>{setReady(true);onReady?.();},[onReady]);
   return (
     <div className={`relative overflow-hidden ${className}`} style={{ background: bg }}>
       <Canvas
-        shadows
+        shadows={!hologramPreview}
         dpr={[1, 1.75]}
         camera={{ fov: 28, position: [distance * 0.32, 1.2, distance * 0.95], near: 0.05, far: 60 }}
         gl={{ antialias: false, powerPreference: "high-performance", toneMapping: THREE.NoToneMapping }}
@@ -154,19 +156,19 @@ export function BodyScene({
         />
         <directionalLight position={[-3.5, 2.6, -3]} intensity={2.4} color="#4cc2ff" />
         <directionalLight position={[3.5, 1.2, -2.5]} intensity={1.1} color="#7a8bff" />
-        <Suspense fallback={null}>
+        {!hologramPreview&&<Suspense fallback={null}>
           <Environment resolution={256} frames={1}>
             <Lightformer form="rect" intensity={3.5} color="#fff3e8" position={[-3, 4, 4]} scale={[6, 3, 1]} target={[0, 1, 0]} />
             <Lightformer form="rect" intensity={1.4} color="#7fc4ff" position={[5, 2, 2]} scale={[3, 5, 1]} target={[0, 1, 0]} />
             <Lightformer form="ring" intensity={2.2} color="#22d3ee" position={[0, 3, -5]} scale={5} target={[0, 1, 0]} />
             <Lightformer form="rect" intensity={1.3} color="#ffffff" position={[0, 6, 0]} rotation-x={Math.PI / 2} scale={[8, 8, 1]} />
           </Environment>
-        </Suspense>
+        </Suspense>}
         <ReadyContext.Provider value={markReady}>
           <Suspense fallback={null}>{children}</Suspense>
         </ReadyContext.Provider>
         <Platform ring={ring} />
-        <ContactShadows position={[0, 0.002, 0]} opacity={0.75} scale={5} blur={2.4} far={1.8} resolution={512} color="#000814" />
+        {!hologramPreview&&<ContactShadows position={[0, 0.002, 0]} opacity={0.75} scale={5} blur={2.4} far={1.8} resolution={512} color="#000814" />}
         {sparkles && <Sparkles count={70} scale={[3.2, 2.6, 3.2]} position={[0, 1, 0]} size={2.2} speed={0.25} opacity={0.6} color={ring} />}
         <OrbitControls
           makeDefault
@@ -183,7 +185,7 @@ export function BodyScene({
         />
         <CameraRig view={view} dist={distance} tick={viewTick} />
         <EffectComposer multisampling={4} enableNormalPass={false}>
-          <Bloom intensity={0.7} luminanceThreshold={0.9} luminanceSmoothing={0.25} mipmapBlur />
+          <Bloom intensity={hologramPreview?.62:.7} luminanceThreshold={hologramPreview?.65:.9} luminanceSmoothing={0.25} mipmapBlur />
           <Vignette offset={0.25} darkness={0.75} />
           <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
         </EffectComposer>

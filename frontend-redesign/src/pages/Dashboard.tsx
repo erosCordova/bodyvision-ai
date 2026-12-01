@@ -11,7 +11,7 @@ export default function Dashboard() {
   const nav = useNavigate();
   const { patient, patients, user, mediciones, reports, consents, select } = useStore();
   const {records}=useConnection();
-  const validBody=!!patient&&patient.estado==="Activo"&&Number.isFinite(patient.peso)&&Number.isFinite(patient.altura);
+  const validBody=!!patient&&records.some(r=>r.profile.id===patient.id&&r.profile.consent_ready===true)&&patient.estado==="Activo"&&Number.isFinite(patient.peso)&&Number.isFinite(patient.altura);
   const composition=validBody&&Number.isFinite(patient.grasa);
   const data = patient?mediciones.filter(m=>m.patientId===patient.id&&(Number.isFinite(m.peso)||Number.isFinite(m.grasa))).slice().reverse().map((m,i)=>({mes:"M"+(i+1),peso:Number.isFinite(m.peso)?m.peso:null,imc:Number.isFinite(m.peso)&&Number.isFinite(patient.altura)?imcOf(m.peso,patient.altura):null,grasa:Number.isFinite(m.grasa)?m.grasa:null})):[];
   const STATS=[
@@ -72,8 +72,8 @@ export default function Dashboard() {
 
         <Panel title="Gemelo digital" className="xl:col-span-3" pad={false}>
           <div className="p-3">
-            <BodyScene className="h-[320px] rounded-xl" distance={5.2} sparkles={false} rotateSpeed={2}>
-              <BodyModel sex={validBody?patient.sexo:"male"} heightCm={validBody?patient.altura:175} weightKg={validBody?patient.peso:undefined} ageYears={validBody?patient.edad:30} fat={validBody?fat:0} mus={validBody?mus:0} mode="holo" />
+            <BodyScene className="h-[360px] rounded-xl" distance={4.65} sparkles={false} rotateSpeed={1.15} hologramPreview bg="#050e1b">
+              <BodyModel sex={validBody?patient.sexo:"male"} heightCm={validBody?patient.altura:175} weightKg={validBody?patient.peso:undefined} ageYears={validBody?patient.edad:30} fat={validBody?fat:0} mus={validBody?mus:0} mode="holo" dashboardHologram />
             </BodyScene>
             {!validBody&&<p className="mt-2 text-center text-xs text-slate-400">Atlas de referencia · sin datos corporales completos</p>}
             <Btn variant="outline" className="mt-3 w-full !py-2 text-xs" onClick={() => nav(validBody?"/app/vision-3d":"/app/expedientes")}>
